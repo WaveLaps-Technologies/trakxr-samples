@@ -1,16 +1,21 @@
 {
-  "imagePath": "image-targets/skylark_target.jpeg",
+  "imagePath": "image-targets/skylark_luminance.jpg",
   "name": "skylark",
   "type": "PLANAR",
   "properties": {
-    "top": 162,
+    "top": 0,
     "left": 0,
     "width": 507,
-    "height": 676,
+    "height": 1000,
     "isRotated": true,
     "originalWidth": 507,
     "originalHeight": 1000
   },
+  "uprightPicture": "image-targets/skylark_horizontal.jpg",
+  "uprightWidth": 1000,
+  "uprightHeight": 507,
   "userMetadataIsJson": false,
-  "loadAutomatically": true
+  "loadAutomatically": true,
+  "created": 1797747125304,
+  "updated": 1797747125304
 }
