@@ -1,0 +1,30 @@
+Copyright 2026 Wavelaps. All rights reserved.
+
+This software (TrakXR, including its marker tracking, world tracking, and any
+associated loader, detector, or client libraries, in source, compiled, or
+obfuscated form) is proprietary and confidential. It is licensed, not sold.
+
+No licence is granted by this file. Use of this software is permitted only
+under a separate, valid TrakXR licence key issued by Wavelaps, and only
+within the terms attached to that key (the domain(s), product(s), and any
+expiry it is issued for).
+
+Except as expressly permitted by a valid licence key and its terms, you may
+not copy, modify, merge, publish, distribute, sublicense, decompile,
+disassemble, reverse-engineer, or sell copies of this software, in whole or
+in part.
+
+You may not use this software, or anything derived from decompiling,
+disassembling, or otherwise reverse-engineering it, to build, train, or
+improve a competing or similar product or service.
+
+You may not benchmark, test, or compare this software against another
+product and publish or otherwise disclose the results, without Wavelaps'
+prior written permission.
+
+THIS SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+WAVELAPS BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING FROM,
+OUT OF, OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.

@@ -1,0 +1,92 @@
+<!doctype html>
+<!-- Copyright 2026 Wavelaps. All rights reserved. Proprietary and confidential: use only with a valid TrakXR licence key. No copying, reverse-engineering, or use to build or benchmark a competing product. See LICENSE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0e1411">
+<meta name="description" content="Place a little forest on your floor with TrakXR markerless world tracking.">
+<title>TrakXR World Tracking</title>
+<style>
+  :root{--ink:#0e1411;--glass:rgba(14,20,17,.62);--white:#fff;--muted:rgba(255,255,255,.66);
+        --font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+  html,body{margin:0;height:100%;overflow:hidden;background:var(--ink);color:var(--white);font-family:var(--font);
+            -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+  button{font-family:var(--font);cursor:pointer}
+  #cam{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+  .hidden{display:none!important}
+
+  /* start and error screens */
+  .screen{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;
+          padding:24px;box-sizing:border-box;text-align:center;
+          background:radial-gradient(120% 80% at 50% 30%,#1d2a22 0%,#0e1411 70%);transition:opacity .35s}
+  .screen.fade{opacity:0;pointer-events:none}
+  .mark{width:44px;height:44px;margin-bottom:18px;opacity:.9}
+  .eyebrow{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:0 0 10px}
+  .lead{font-size:23px;line-height:1.3;font-weight:600;margin:0 0 34px;max-width:300px}
+  .msg{font-size:18px;line-height:1.4;margin:0 0 28px;max-width:300px}
+  .primary{min-width:180px;height:54px;padding:0 32px;border:0;border-radius:27px;background:var(--white);color:var(--ink);
+           font-size:17px;font-weight:600;box-shadow:0 6px 24px rgba(0,0,0,.35)}
+  .primary:active{transform:scale(.97)}
+
+  /* hint pill */
+  #hint{position:fixed;left:50%;bottom:calc(32px + env(safe-area-inset-bottom));transform:translate(-50%,0);z-index:10;
+        display:flex;align-items:center;gap:10px;max-width:calc(100% - 48px);box-sizing:border-box;padding:11px 18px;
+        border-radius:22px;background:var(--glass);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+        font-size:15px;line-height:1.3;white-space:nowrap;pointer-events:none;transition:opacity .3s,transform .3s}
+  #hint.off{opacity:0;visibility:hidden;transform:translate(-50%,8px);transition:opacity .3s,transform .3s,visibility 0s .3s}
+  #hint svg{flex:none;width:20px;height:20px}
+  #hint svg.sway{animation:sway 1.8s ease-in-out infinite}
+  @keyframes sway{0%,100%{transform:translateX(-3px) rotate(-6deg)}50%{transform:translateX(3px) rotate(6deg)}}
+
+  /* reset */
+  #reset{position:fixed;right:calc(16px + env(safe-area-inset-right));top:calc(16px + env(safe-area-inset-top));z-index:11;
+         width:48px;height:48px;padding:0;border:0;border-radius:50%;background:var(--glass);color:var(--white);
+         -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center}
+  #reset svg{width:22px;height:22px}
+  #reset:active{transform:scale(.94)}
+
+  /* developer status, only with ?debug=1 or ?hud=1 */
+  #hud{position:fixed;left:8px;top:calc(8px + env(safe-area-inset-top));z-index:30;padding:4px 8px;border-radius:6px;
+       font:11px/1.4 ui-monospace,Menlo,monospace;color:#cfc;background:rgba(0,0,0,.45);white-space:pre;pointer-events:none}
+</style>
+<script type="importmap">{"imports": {"three": "./lib/three-global.js"}}</script>
+<script src="./vendor/three.min.js"></script>
+<!-- The engine, the other way: one script tag, the same SDK as a global (window.TrakXR). Its Wasm comes from the licence server with this key. -->
+<script src="./node_modules/@wavelaps/trakxr-sdk/dist/trakxr.global.js"></script>
+<script src="./fixed-lens.js"></script>
+</head>
+<body>
+<canvas id="cam"></canvas>
+
+<div id="hint" class="off" role="status" aria-live="polite"><span id="hint-icon"></span><span id="hint-text"></span></div>
+
+<button id="reset" class="hidden" aria-label="Reset">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M5.9 7.9A8 8 0 1 0 17.1 6.9"/><path d="M19.9 5.9l-3.5.3.3 3.5"/></svg>
+</button>
+
+<div id="start-screen" class="screen">
+  <svg class="mark" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+    <path d="M24 5 12 23h6l-8 12h28l-8-12h6L24 5Z" fill="#79b84a"/><rect x="21.5" y="35" width="5" height="8" rx="1" fill="#8a6440"/></svg>
+  <p class="eyebrow">TrakXR World Tracking</p>
+  <p class="lead">Place a little forest on your floor</p>
+  <button id="start" class="primary">Start</button>
+</div>
+
+<div id="error-screen" class="screen hidden" role="alert">
+  <p class="eyebrow">TrakXR World Tracking</p>
+  <p id="error-text" class="msg"></p>
+  <button id="retry" class="primary">Retry</button>
+</div>
+
+<div id="hud" class="hidden"></div>
+<script>
+// The engine: the npm package @wavelaps/trakxr-sdk loaded as a global by the script tag above; its Wasm comes from
+// the licence server with this key. window.TrakXR is set before this runs (the tag above is synchronous).
+window.trakxrReady = TrakXR.init({apiKey: 'YOUR_API_KEY', product: 'world',
+  lockScreen: 'This demo has been switched off'})
+</script>
+<script type="module" src="./world-place.js"></script>
+</body>
+</html>

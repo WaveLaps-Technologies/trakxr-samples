@@ -1,0 +1,16 @@
+{
+  "imagePath": "image-targets/skylark_target.jpeg",
+  "name": "skylark",
+  "type": "PLANAR",
+  "properties": {
+    "top": 162,
+    "left": 0,
+    "width": 507,
+    "height": 676,
+    "isRotated": true,
+    "originalWidth": 507,
+    "originalHeight": 1000
+  },
+  "userMetadataIsJson": false,
+  "loadAutomatically": true
+}

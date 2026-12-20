@@ -1,0 +1,53 @@
+<!doctype html>
+<!-- Copyright 2026 Wavelaps. All rights reserved. Proprietary and confidential: use only with a valid TrakXR licence key. No copying, reverse-engineering, or use to build or benchmark a competing product. See LICENSE. -->
+<html data-page="marker-business-card">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<title>TrakXR AR Business Card</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:system-ui,-apple-system,sans-serif;color:#fff}
+  #cam{position:fixed;inset:0;width:100%;height:100%}
+  #hud{display:none;position:fixed;left:0;top:0;right:0;padding:8px 10px;font:12px/1.4 ui-monospace,Menlo,monospace;
+       color:#0f0;background:rgba(0,0,0,.55);white-space:pre;pointer-events:none;z-index:5}
+  .debug #hud{display:block}
+  .screen{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;
+          gap:14px;padding:24px;text-align:center;background:radial-gradient(circle at 50% 35%,#2a2140 0,#0b0a12 70%)}
+  .screen h1{margin:0;font-size:26px;font-weight:700;letter-spacing:.2px}
+  .screen p{margin:0;font-size:16px;opacity:.8;max-width:300px}
+  .screen button{margin-top:14px;min-width:160px;padding:14px 28px;border:0;border-radius:999px;font:600 17px system-ui,sans-serif;
+                 color:#1b1406;background:linear-gradient(#ffd977,#f0b43a);box-shadow:0 6px 24px rgba(240,180,58,.35)}
+  #error{display:none;background:rgba(8,8,12,.88)}
+  #hint{position:fixed;left:50%;bottom:calc(32px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:6;
+        padding:10px 18px;border-radius:999px;background:rgba(0,0,0,.55);font-size:15px;white-space:nowrap;
+        pointer-events:none;opacity:0;transition:opacity .3s}
+  #hint.on{opacity:1}
+</style>
+<script type="importmap">{"imports": {"@wavelaps/trakxr-sdk": "/node_modules/@wavelaps/trakxr-sdk/dist/trakxr-sdk.js"}}</script>
+<script src="./vendor/three.min.js"></script>
+<script src="./fixed-lens.js"></script>
+</head>
+<body>
+<canvas id="cam"></canvas>
+<div id="hud"></div>
+<div id="hint"></div>
+<div id="intro" class="screen">
+  <h1>AR Business Card</h1>
+  <p>Point your camera at the poster to open the card</p>
+  <button id="start">Start</button>
+</div>
+<div id="error" class="screen">
+  <p id="error-text"></p>
+  <button id="retry">Retry</button>
+</div>
+<script>if (new URLSearchParams(location.search).get('debug') === '1') document.documentElement.classList.add('debug')</script>
+<script src="./common.js"></script>
+<!-- The engine: the npm package @wavelaps/trakxr-sdk (all of its JavaScript); its Wasm comes from the licence server with this key. -->
+<script type="module">
+import {TrakXR} from '@wavelaps/trakxr-sdk'
+window.trakxrReady = TrakXR.init({apiKey: 'YOUR_API_KEY', product: 'marker',
+  lockScreen: 'This demo has been switched off'})
+</script>
+<script defer src="./demo-marker-scene.js"></script>
+</body>
+</html>
