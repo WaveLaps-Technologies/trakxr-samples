@@ -8,7 +8,7 @@ the engine, no extra code.
 ## Run them
 
 ```sh
-npm install @wavelaps/trakxr-sdk     # the SDK (or use the script tag below)
+npm install                          # gets the SDK
 node serve.mjs                       # serves this folder at http://localhost:8791/
 ```
 
