@@ -18,6 +18,15 @@ http.createServer((req, res) => {
   if (p.endsWith('/')) p += 'index.html'
   const f = path.join(root, p)
   if (!f.startsWith(root) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end('not found') }
-  res.writeHead(200, {'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream'})
+  // iPhone Safari only plays video from a server that answers byte-range requests.
+  const size = fs.statSync(f).size, type = TYPES[path.extname(f)] || 'application/octet-stream'
+  const r = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '')
+  if (r && (r[1] || r[2])) {
+    const start = r[1] ? +r[1] : Math.max(0, size - +r[2]), end = r[1] && r[2] ? Math.min(+r[2], size - 1) : size - 1
+    if (start > end) { res.writeHead(416, {'Content-Range': `bytes */${size}`}); return res.end() }
+    res.writeHead(206, {'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': end - start + 1})
+    return fs.createReadStream(f, {start, end}).pipe(res)
+  }
+  res.writeHead(200, {'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Length': size})
   fs.createReadStream(f).pipe(res)
 }).listen(port, () => console.log(`samples on http://localhost:${port}/`))
