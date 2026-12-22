@@ -8,8 +8,10 @@
 //   L.task('engine', weight)                       the engine: its bar follows the SDK's download bytes
 //   L.ready                                        a promise: everything is in, Start is live
 //   L.started()                                    call from the Start tap: a status pill stays up until 'trakxr:ready'
-// Until L.ready, Start shows "Loading 40%" with a fill and is aria-disabled: a tap says "Still loading" and does not
-// start, so the camera is always asked for inside a real tap (iPhone Safari). No change for 12 s: "Slow connection".
+// Until L.ready, Start shows "Loading 40%" with a fill and is aria-disabled. A tap then is remembered ("Starts when
+// loaded"): once loaded the page starts by itself where no tap is needed for the camera and motion sensors (Android);
+// on iPhone Safari, which asks for motion inside a tap only, Start says "Tap to start". No change for 12 s: "Slow
+// connection". After the Start tap, a start that never reaches AR ends in an error with Retry, never in silence.
 (() => {
   const TEXT = {
     'no-key': 'This demo has no licence key.',
@@ -39,12 +41,34 @@
     'white-space:nowrap;pointer-events:none;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}' +
     '#dl-pill[hidden]{display:none}' +
     '#dl-pill i{width:16px;height:16px;border-radius:50%;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;' +
-    'animation:dl-spin .8s linear infinite}@keyframes dl-spin{to{transform:rotate(360deg)}}'
+    'animation:dl-spin .8s linear infinite}@keyframes dl-spin{to{transform:rotate(360deg)}}' +
+    '.dl-go{animation:dl-pulse 1s ease-in-out infinite}@keyframes dl-pulse{50%{transform:scale(1.06)}}'
   document.head.appendChild(css)
 
   // An error from before the page made its loader (the key check can fail early) is kept for it.
-  let early = null
+  let early = null, failNow = null
   addEventListener('trakxr:error', e => { early = early || e.detail })
+  // A script that did not download (the SDK module on a lost connection) is a network error, not a broken page:
+  // window.trakxrReady then rejects, so the page script that waits on it does not crash on undefined.
+  addEventListener('error', e => {
+    const el = e.target
+    if (!el || el.tagName !== 'SCRIPT') return
+    const message = 'a script did not download: ' + (el.src || 'the TrakXR SDK')
+    early = early || {reason: 'network', message}
+    if (!window.trakxrReady) {
+      window.trakxrReady = Promise.reject(Object.assign(new Error(message), {code: 'network', trakxrReason: 'network'}))
+      window.trakxrReady.catch(() => {})
+    }
+    if (failNow) failNow('network', message)
+  }, true)
+  // Motion sensors already allowed (Chrome, Brave, Android browsers say so) need no tap; a browser that cannot say
+  // (iPhone Safari asks inside a tap) or that would prompt does.
+  const needsTap = async () => {
+    try {
+      const all = await Promise.all(['accelerometer', 'gyroscope'].map(name => navigator.permissions.query({name})))
+      return !all.every(p => p.state === 'granted')
+    } catch (e) { return true }
+  }
 
   window.DemoLoader = ({start, onError = () => {}}) => {
     const label = start.textContent
@@ -55,7 +79,7 @@
     start.append(fill, words)
     const tasks = {}
     let live = false, failed = false, last = -1, changedAt = performance.now(), note = '', noteUntil = 0, began = false
-    let openTasks = 0, resolveReady
+    let openTasks = 0, resolveReady, wanted = false, watch = 0
     const ready = new Promise(f => { resolveReady = f })
 
     const percent = () => {
@@ -69,21 +93,26 @@
       if (Math.abs(p - last) > 0.001) { last = p; changedAt = performance.now() }
       start.style.setProperty('--dl', p.toFixed(3))
       const slow = performance.now() - changedAt > 12000
+      const pct = `${Math.min(99, Math.round(100 * p))}%`
       words.textContent = performance.now() < noteUntil ? note
-        : `${slow ? 'Slow connection' : 'Loading'} ${Math.min(99, Math.round(100 * p))}%`
+        : `${slow ? 'Slow connection' : wanted ? 'Starts when loaded' : 'Loading'} ${pct}`
     }
     const tick = setInterval(paint, 500)
     start.setAttribute('aria-disabled', 'true')
     start.addEventListener('click', e => {
       if (live) return
       e.preventDefault(); e.stopImmediatePropagation()
-      note = 'Still loading…'; noteUntil = performance.now() + 1500
+      wanted = true
+      note = 'Starts when loaded'; noteUntil = performance.now() + 1500
       paint()
     }, true)
 
     const fail = (reason, message) => {
       if (failed) return
+      // A script that did not download is the cause of whatever broke after it.
+      if (early && early.reason === 'network' && reason !== 'network') { reason = 'network'; message = early.message }
       failed = true
+      clearTimeout(watch)
       pill.hidden = true
       onError(reason, textOf(reason), message)
     }
@@ -103,6 +132,13 @@
             start.style.setProperty('--dl', '0')
             words.textContent = label
             resolveReady()
+            // The early tap: start now where that needs no tap, else ask for one clearly.
+            if (wanted) {
+              needsTap().then(tap => {
+                if (began || failed) return
+                if (tap) { words.textContent = 'Tap to start'; start.classList.add('dl-go') } else start.click()
+              })
+            }
           }
         },
         fail: (e, reason = 'assets') => fail(reason, e && e.message || String(e)),
@@ -123,6 +159,7 @@
     addEventListener('trakxr:progress', e => {
       const d = e.detail
       if (tasks.engine && d.progress !== null) tasks.engine.f = Math.max(tasks.engine.f, 0.9 * d.progress)
+      changedAt = performance.now()  // bytes coming in is not a slow connection, even when the size is not known
       paint()
     })
     addEventListener('trakxr:stage', e => {
@@ -132,8 +169,17 @@
       paint()
     })
     addEventListener('trakxr:error', e => fail(e.detail.reason, e.detail.message))
-    addEventListener('trakxr:ready', () => { pill.hidden = true })
+    addEventListener('trakxr:ready', () => { pill.hidden = true; clearTimeout(watch); watch = -1 })
+    failNow = fail
     if (early) setTimeout(() => fail(early.reason, early.message), 0)
+    // After the Start tap: no AR within 60 s (camera prompt included), or 20 s after the first camera picture, is an
+    // error with Retry, whatever stopped it.
+    const arm = (ms, reason) => {
+      if (watch === -1) return
+      clearTimeout(watch)
+      watch = setTimeout(() => fail(reason, `AR did not start in time (${reason})`), ms)
+    }
+    addEventListener('trakxr:stage', e => { if (began && e.detail.stage === 'first-frame') arm(20000, 'engine') })
 
     return {
       task, track, ready,
@@ -144,10 +190,12 @@
         if (failed) return
         pillText.textContent = 'Starting AR…'
         pill.hidden = false
+        start.classList.remove('dl-go')
+        arm(60000, 'camera')
       },
       // Off: the page shows the error (Retry hides it again with started()).
       hide() { pill.hidden = true },
-      reset() { failed = false },
+      reset() { failed = false; if (watch !== -1) clearTimeout(watch) },
     }
   }
 })()
