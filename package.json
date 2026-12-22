@@ -3,5 +3,5 @@
   "private": true,
   "type": "module",
   "scripts": {"start": "node serve.mjs"},
-  "dependencies": {"@wavelaps/trakxr-sdk": "^0.1.1"}
+  "dependencies": {"@wavelaps/trakxr-sdk": "^0.1.5"}
 }
