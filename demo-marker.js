@@ -157,7 +157,7 @@
     },
     onCameraStatusChange: ({status, reason}) => {
       M.note('camera ' + status + (reason ? ' ' + reason : ''))
-      if (status === 'failed') showError(cameraError[reason] || 'The camera could not start.')
+      if (status === 'failed') { L.hide(); showError(cameraError[reason] || 'The camera could not start.') }
     },
     onException: e => M.note('EXC ' + (e && e.message || e)),
   })
@@ -189,11 +189,13 @@
     onUpdate: tick,
   })
 
-  const run = async () => {
-    $('intro').style.display = 'none'
-    hint('Point at the poster')
+  // Everything before the camera loads with the page (loader.js shows it on Start), so the Start tap goes straight to
+  // SLAM.run: the camera is asked for inside the tap, and Start never waits silently.
+  const L = DemoLoader({start: $('start'), onError: (reason, text) => showError(text)})
+  let targetName = ''
+  const prepare = async () => {
     mk = await mkReady
-    const targetName = (q.get('m') || 'skylark').replace(/[^a-zA-Z0-9_-]/g, '')
+    targetName = (q.get('m') || 'skylark').replace(/[^a-zA-Z0-9_-]/g, '')
     const picture = await new Promise(resolve => {
       const img = new Image()
       img.onload = () => resolve([img.naturalWidth, img.naturalHeight])
@@ -204,19 +206,27 @@
     files.mkt = `${targetName}.mkt${q.get('mkt') === 'old' ? '.stretched-old' : ''}`
     const {MarkerAlign} = await window.trakxrReady
     const wasmHash = window.trakxrReady.then(t => t.wasm('marker_core.wasm')).then(sha256, () => null)
-    const raw = new Uint8Array(await (await fetch(`./image-targets/${files.mkt}`)).arrayBuffer())
+    const mktRes = await fetch(`./image-targets/${files.mkt}`)
+    if (!mktRes.ok) throw Object.assign(new Error(`${files.mkt}: http ${mktRes.status}`), {trakxrReason: 'no-target'})
+    const raw = new Uint8Array(await mktRes.arrayBuffer())
     files.mktSha256 = await sha256(raw)
     files.wasmSha256 = await wasmHash
     const mkt = MarkerAlign.unstretch(raw, picture[0], picture[1])
     const sets = mk.addTarget(targetName, mkt.bytes)
-    if (sets <= 0) throw new Error('target load failed')
+    if (sets <= 0) throw Object.assign(new Error('target load failed'), {trakxrReason: 'no-target'})
     align = MarkerAlign.create(mk, targetName, './image-targets/')
     await align.loadTemplate()
     const info = await fetch(`./image-targets/${targetName}.json`).then(r => (r.ok ? r.json() : {}), () => ({}))
     target = {rotated: !!(info.properties && info.properties.isRotated), w: mkt.w / mkt.h, h: 1, picture,
       mkt: [mkt.stretchedW || mkt.w, mkt.h, mkt.w]}
     M.note('poster ' + JSON.stringify(target))
+    await (await window.trakxrReady).slam()
     await SLAM.loadChunk('slam')
+  }
+  const run = () => {
+    $('intro').style.display = 'none'
+    hint('Point at the poster')
+    L.started()
     SLAM.addCameraPipelineModules([
       SLAM.FullWindowCanvas.pipelineModule(),
       SLAM.GlTextureRenderer.pipelineModule(),
@@ -227,10 +237,13 @@
     ])
     SLAM.run({canvas: $('cam')})
   }
-  const start = () => run().catch(e => { M.note('start failed: ' + (e && e.message || e)); showError('The demo could not load.') })
+  const engine = L.task('engine', 3)
+  mkReady.then(() => engine.progress(0.5), () => {})
+  const ready = prepare().then(() => engine.done())
+  ready.catch(e => { M.note('load failed: ' + (e && e.message || e)); engine.fail(e, (e && e.trakxrReason) || 'engine') })
   const go = () => {
     if (!video) video = makeVideo()  // inside the tap
-    window.SLAM ? start() : window.addEventListener('slamloaded', start, {once: true})
+    try { run() } catch (e) { M.note('start failed: ' + (e && e.message || e)); showError('The demo could not start. Tap Retry.') }
   }
   // The picture to show on a screen: the upright copy <name>_horizontal.jpg of a target stored turned, else <name>_original.jpg.
   {
@@ -246,5 +259,5 @@
     u.searchParams.set('autostart', '1')
     location.replace(u)
   }
-  if (M.autostart) go()
+  if (M.autostart) L.ready.then(go)
 })()

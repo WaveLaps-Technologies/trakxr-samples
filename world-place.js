@@ -91,10 +91,11 @@ const reticle = new THREE.Group()
 }
 
 let mixer = null, fox = null, foxShadow = null, modelsReady = false
-const loadModels = async () => {
+const loadModels = async (onProgress = () => {}) => {
   const loader = new GLTFLoader()
-  const load = name => loader.loadAsync(`./assets/models/${name}.glb`)
   const names = [...new Set(PIECES.map(p => p[0]))]
+  let done = 0
+  const load = name => loader.loadAsync(`./assets/models/${name}.glb`).then(g => { onProgress(++done / (names.length + 1)); return g })
   const [foxGltf, ...kit] = await Promise.all([load('fox'), ...names.map(load)])
   const byName = Object.fromEntries(names.map((n, i) => [n, kit[i].scene]))
 
@@ -158,14 +159,15 @@ const ERRORS = {
   other: 'Something went wrong starting the camera. Tap Retry.',
 }
 let failed = null
-const showError = (kind, raw) => {
+const showError = (kind, raw, text) => {
   if (raw) console.warn('[world-place]', kind, raw)
   devLog('ERR ' + kind + (raw ? ': ' + (raw.message || raw) : ''))
   failed = kind
   if (REC) REC.event('error', kind + (raw ? ': ' + (raw.message || raw) : ''))
   setHint(null)
+  L.hide()
   startScreen.classList.add('hidden')
-  errorText.textContent = ERRORS[kind] || ERRORS.other
+  errorText.textContent = ERRORS[kind] || text || ERRORS.other
   errorScreen.classList.remove('hidden')
 }
 const errorKind = e => {
@@ -177,7 +179,13 @@ const errorKind = e => {
   return 'other'
 }
 
-const modelsLoaded = loadModels().catch(e => showError('scene', e))
+// One loader (loader.js) for the engine and the models: Start goes live when both are in, and a status pill stays up
+// after the tap until the first tracked frame. The SDK's errors (download, licence, camera) come to showError too.
+const SDK_KIND = {'camera-denied': 'denied', 'no-camera': 'nocamera', 'motion-denied': 'motion', assets: 'scene'}
+const L = DemoLoader({start: startBtn, onError: (reason, text, raw) => showError(SDK_KIND[reason] || reason, raw, text)})
+const models = L.task('models', 2)
+const modelsLoaded = loadModels(f => models.progress(f)).then(() => models.done(), e => models.fail(e))
+if (!DEBUG) L.track('engine', window.trakxrReady.then(t => t.slam()), 3, 'engine')
 
 // Licence: the SDK (TrakXR.init in world-place.html) attaches the tracker Wasm to its session token and sets
 // window.SLAM once the tracking Wasm is loaded.
@@ -417,7 +425,7 @@ const startEngine = async () => {
   if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return showError('unsupported')
   if (!window.SLAM) return void window.addEventListener('slamloaded', startEngine, {once: true})
   try {
-    await SLAM.loadChunk('slam')
+    // Nothing awaited before run (the loader made sure the engine is in): the camera is asked for inside the tap.
     SLAM.addCameraPipelineModules([
       SLAM.FullWindowCanvas.pipelineModule(),
       SLAM.GlTextureRenderer.pipelineModule(),
@@ -462,13 +470,16 @@ const go = () => {
   startScreen.classList.add('fade')
   setTimeout(() => startScreen.classList.add('hidden'), 400)
   if (DEBUG) return runDebug()
+  L.started()
   startEngine()
 }
 retryBtn.onclick = () => {
-  if (failed === 'scene' || !window.SLAM) return location.reload()
+  // Camera trouble: run again in this tap. Anything that failed to load: a fresh page.
+  if (!['denied', 'camera', 'motion', 'other'].includes(failed) || !window.SLAM) return location.reload()
   failed = null
   errorScreen.classList.add('hidden')
   try { SLAM.stop(); SLAM.clearCameraPipelineModules() } catch (e) { console.warn('[world-place] stop', e) }
+  L.reset(); L.started()
   startEngine()
 }
 resetBtn.onclick = () => {
@@ -477,4 +488,4 @@ resetBtn.onclick = () => {
   unplace()
 }
 startBtn.onclick = go
-if (DEBUG || q.get('autostart') === '1') go()
+if (DEBUG || q.get('autostart') === '1') L.ready.then(go)

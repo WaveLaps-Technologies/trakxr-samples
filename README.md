@@ -48,6 +48,7 @@ your key earns - the JavaScript carries no engine bytes.
 - `marker-video.html` - poster video on the poster (marker key).
 - `world-place.html` - reticle on the floor, tap to place a diorama (world key); loads the SDK by script tag.
 - `common.js` - the shared HUD helper.
+- `loader.js` - the one loader from page open until AR runs (Start shows the download, a status until the first tracked frame, errors with Retry), on the SDK's loading events.
 - `demo-marker.js`, `demo-marker-scene.js`, `world-place.js`, `fixed-lens.js` - the scene scripts, unchanged from the demos.
 - `vendor/three.min.js`, `lib/` - three.js r160 and its GLTFLoader (see THIRD_PARTY_NOTICES.md).
 - `assets/`, `image-targets/` - the video, models and marker target pictures the scenes load.
