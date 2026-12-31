@@ -1,0 +1,22 @@
+THIRD-PARTY NOTICE (FACE TRACKING ASSETS)
+
+TrakXR is Copyright 2026 Wavelaps. All rights reserved (see LICENSE).
+
+The canonical face mesh, UV coordinates, triangle indices, and landmark region
+index sets shipped in the face developer kit and face loader are derived from
+MediaPipe canonical_face_model.obj:
+
+  MediaPipe Face Mesh Canonical Model
+  Copyright The MediaPipe Authors (Google LLC)
+  Licensed under the Apache License, Version 2.0 (see licenses/Apache-2.0.txt)
+
+Files covered by this notice:
+  - assets/canonical-face.obj
+  - assets/face-uv-template.png
+  - assets/face-landmarks.json
+  - assets/face-landmark-map.svg
+  - assets/face-landmark-map.png
+  - Face mesh triangle and UV arrays inside dist/face.js and dist/trakxr-face.global.js
+
+Head occluder ellipsoids (assets/head-occluder.obj, assets/head-occluder-hat.obj)
+and all TrakXR SDK code are Copyright 2026 Wavelaps.

@@ -1,0 +1,67 @@
+<!doctype html>
+<!-- Copyright 2026 Wavelaps. All rights reserved. Proprietary and confidential: use only with a valid TrakXR licence key. No copying, reverse-engineering, or use to build or benchmark a competing product. See LICENSE. -->
+<html data-page="face-paint">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Face Paint</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="./face.css">
+<script type="importmap">{"imports": {"@wavelaps/trakxr-sdk/face": "/node_modules/@wavelaps/trakxr-sdk/dist/face.js"}}</script>
+<script src="../vendor/three.min.js"></script>
+</head>
+<body>
+<div id="box"><video id="vid" playsinline muted></video><canvas id="gl"></canvas></div>
+<div id="hud"></div>
+<div id="status" style="display:none"></div>
+<div id="intro" class="screen">
+  <h1>Face Paint</h1>
+  <p>Look at the camera: paint appears on your face</p>
+  <button id="start">Start</button>
+</div>
+<div id="error" class="screen">
+  <p id="error-text"></p>
+  <button id="retry">Retry</button>
+</div>
+<script type="module">
+// Face paint: a texture on the live face mesh. The texture is drawn in the UV space of assets/face-uv-template.png:
+// paint over that picture in any editor, save it, and load it with ?texture=assets/your-paint.png.
+// ?look=template shows the template itself on the face; ?mirror=0 turns the selfie mirror off; ?debug=1 shows the HUD.
+import {createFaceSession, faceMesh} from '@wavelaps/trakxr-sdk/face'
+import {startFace, makeFaceSurface, params} from './face-common.js'
+
+const API_KEY = 'YOUR_API_KEY'   // from console.trakxr.wavelaps.com, with face tracking switched on for the key
+
+async function paintTexture() {
+  const url = params.get('look') === 'template' ? './assets/face-uv-template.png' : params.get('texture')
+  if (url) return new THREE.TextureLoader().loadAsync(url)
+  // drawn here: a UV (u, v) is the pixel (u * S, (1 - v) * S); faceMesh.uvs[2k], [2k+1] is landmark k's UV
+  const {uvs} = faceMesh, S = 1024, at = k => [uvs[2 * k] * S, (1 - uvs[2 * k + 1]) * S]
+  const c = document.createElement('canvas'); c.width = c.height = S
+  const g = c.getContext('2d')
+  for (const k of [205, 425]) {   // cheeks (landmarks 205 and 425: see assets/face-landmark-map.png)
+    const [x, y] = at(k), r = g.createRadialGradient(x, y, 0, x, y, 110)
+    r.addColorStop(0, 'rgba(255,60,120,0.85)'); r.addColorStop(1, 'rgba(255,60,120,0)')
+    g.fillStyle = r; g.beginPath(); g.arc(x, y, 110, 0, 7); g.fill()
+  }
+  g.lineCap = 'round'; g.lineWidth = 22
+  for (const [a, b, col] of [[116, 207, '#1e6bff'], [117, 205, '#ffffff'], [118, 203, '#1e6bff'], [345, 427, '#1e6bff'], [346, 425, '#ffffff'], [347, 423, '#1e6bff']]) {
+    const [x0, y0] = at(a), [x1, y1] = at(b); g.strokeStyle = col; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke()
+  }
+  g.lineWidth = 30; g.strokeStyle = '#ffd400'   // forehead band
+  g.beginPath(); [103, 67, 109, 10, 338, 297, 332].forEach((k, i) => { const [x, y] = at(k); i ? g.lineTo(x, y + 60) : g.moveTo(x, y + 60) }); g.stroke()
+  const [nx, ny] = at(4); g.fillStyle = '#e8141e'; g.beginPath(); g.arc(nx, ny, 34, 0, 7); g.fill()   // nose
+  return new THREE.CanvasTexture(c)
+}
+
+let faces = []
+startFace({createFaceSession, apiKey: API_KEY, faceOptions: {maxFaces: 2},
+  async setup(view) {
+    const texture = await paintTexture(); texture.colorSpace = THREE.SRGBColorSpace
+    const material = new THREE.MeshBasicMaterial({map: texture, transparent: true, side: THREE.DoubleSide})
+    faces = [0, 1].map(() => { const m = makeFaceSurface(faceMesh, material); view.flat.scene.add(m); return m })
+  },
+  onFrame(result) { faces.forEach((m, i) => m.update(result.landmarks[i])) },
+})
+</script>
+</body>
+</html>

@@ -4,7 +4,7 @@
 // The sample pages' shared helper: HUD, the per-frame stats the demos log, and nothing else. The test builds of these
 // pages record a camera clip and upload logs; the samples do not - this file keeps the calls the page scripts make
 // (M.start, M.frame, M.event, M.setState, M.autostart) as no-ops or plain counters, so the demo scenes run unchanged.
-(() => {
+export const Marker = (() => {
   const q = new URLSearchParams(location.search)
   const page = document.documentElement.dataset.page || 'page'
   const hud = document.getElementById('hud')
@@ -58,6 +58,6 @@
   const rafLoop = () => { rafN++; const t = performance.now(); if (t - rafT > 1000) { stats.displayFps = rafN * 1000 / (t - rafT); rafN = 0; rafT = t } requestAnimationFrame(rafLoop) }
   requestAnimationFrame(rafLoop)
 
-  window.Marker = {q, runName: page, device: 'desktop', stats, note, start, event, frame, camInfo: {opens: []}, now: () => performance.now(),
+  return {q, runName: page, device: 'desktop', stats, note, start, event, frame, camInfo: {opens: []}, now: () => performance.now(),
     autostart: q.get('autostart') === '1', setState: s => { if (s !== stats.state) { stats.state = s; event('state', s) } }}
 })()

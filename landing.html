@@ -24,12 +24,7 @@
   <a href="./marker-video.html">Marker video</a>
   <a href="./marker-business-card.html">Business card</a>
   <a href="./world-place.html">World place (no marker)</a>
+  <a href="./face/">Face tracking</a>
 </main>
-<script type="importmap">{"imports": {"@wavelaps/trakxr-sdk": "/node_modules/@wavelaps/trakxr-sdk/dist/trakxr-sdk.js"}}</script>
-<!-- The engine: the npm package @wavelaps/trakxr-sdk (all of its JavaScript); its Wasm comes from the licence server with this key. -->
-<script type="module">
-import {TrakXR} from '@wavelaps/trakxr-sdk'
-window.trakxrReady = TrakXR.init({apiKey: 'YOUR_API_KEY', product: 'marker', slam: false})
-</script>
 </body>
 </html>

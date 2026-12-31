@@ -7,7 +7,7 @@
 // Wraps getUserMedia: a back-camera request gets deviceId {exact: <Back Camera>} once permission is granted
 // (labels are visible); any other request, or a phone without a camera labelled "Back Camera" (Android),
 // passes through unchanged. After opening, zoom is set to 1 when the track supports it.
-// Load before ../common.js (so its own lens pick is overridden) and before the SLAM loader.
+// Load it before the page's own script, so it is in place when the session opens the camera.
 // ?lens=auto turns this off (the old behaviour). The chosen label is logged and kept in window.trakxrLens.
 (() => {
   const md = navigator.mediaDevices

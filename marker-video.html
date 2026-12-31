@@ -24,10 +24,9 @@
         pointer-events:none;opacity:0;transition:opacity .3s}
   #hint.on{opacity:1}
 </style>
-<script type="importmap">{"imports": {"@wavelaps/trakxr-sdk": "/node_modules/@wavelaps/trakxr-sdk/dist/trakxr-sdk.js"}}</script>
+<script type="importmap">{"imports": {"@wavelaps/trakxr-sdk/marker": "/node_modules/@wavelaps/trakxr-sdk/dist/marker.js", "@wavelaps/trakxr-sdk/three": "/node_modules/@wavelaps/trakxr-sdk/dist/three.js"}}</script>
 <script src="./vendor/three.min.js"></script>
 <script src="./fixed-lens.js"></script>
-<script src="./loader.js"></script>
 </head>
 <body>
 <canvas id="cam"></canvas>
@@ -43,13 +42,7 @@
   <button id="retry">Retry</button>
 </div>
 <script>if (new URLSearchParams(location.search).get('debug') === '1') document.documentElement.classList.add('debug')</script>
-<script src="./common.js"></script>
-<!-- The engine: the npm package @wavelaps/trakxr-sdk (all of its JavaScript); its Wasm comes from the licence server with this key. -->
-<script type="module">
-import {TrakXR} from '@wavelaps/trakxr-sdk'
-window.trakxrReady = TrakXR.init({apiKey: 'YOUR_API_KEY', product: 'marker',
-  lockScreen: 'This demo has been switched off'})
-</script>
-<script defer src="./demo-marker.js"></script>
+<!-- Tracking: the npm package @wavelaps/trakxr-sdk (all of its JavaScript); its Wasm comes from the licence server with the key in demo-marker.js. -->
+<script type="module" src="./demo-marker.js"></script>
 </body>
 </html>

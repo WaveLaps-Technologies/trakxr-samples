@@ -2,12 +2,16 @@
 // Proprietary and confidential: use only with a valid TrakXR licence key.
 // No copying, reverse-engineering, or use to build or benchmark a competing product. See LICENSE.
 // Markerless tap-to-place: look at the floor, a ring shows where the diorama goes, one tap places it, later taps
-// move it, pinch scales, two-finger twist rotates, Reset recenters. Engine wiring is the same as demo-world.js.
+// move it, pinch scales, two-finger twist rotates, Reset recenters. Tracking: a world session of @wavelaps/trakxr-sdk,
+// drawn with three.js through the SDK's adapter (attachThree).
 // URL flags: ?autostart=1 skips the Start screen, ?autoplace=1 places the scene at the ring as soon as it shows,
 // ?autoplace=0 keeps the ring up in debug, ?dist=<n> sets the debug camera distance,
-// ?hud=1 shows the developer status line and raw errors, ?debug=1 runs without the engine or a camera (fixed camera
-// pose, scene placed at once, status line on) for desktop and headless checks.
+// ?hud=1 shows the developer status line and raw errors,
+// ?debug=1 runs without the SDK or a camera (fixed camera pose, scene placed at once, status line on) for desktop and headless checks.
 import {GLTFLoader} from './lib/loaders/GLTFLoader.js'
+import {createLoader} from './loader.js'
+
+const API_KEY = 'YOUR_API_KEY' // your key from the TrakXR console, with world tracking switched on
 
 const q = new URLSearchParams(location.search)
 const REC = null  // samples record nothing
@@ -64,7 +68,7 @@ anchor.visible = false
 anchor.add(pop); pop.add(diorama); diorama.scale.setScalar(KIT_SCALE)
 
 // On-screen sizing. The page sizes things by the camera-space depth of the point they stand on: at depth d the screen
-// is 2 * d / P[0][0] world units wide (P = camera projection, which the engine sets from the camera intrinsics), so
+// is 2 * d / P[0][0] world units wide (P = camera projection, which the session sets from the phone's lens), so
 // "a fraction f of the screen width" is depth times a constant.
 const SCENE_SCREEN_FRACTION = 0.30          // the forest spans this much of the screen width when placed
 const SCENE_SCALE_MIN = 0.15, SCENE_SCALE_MAX = 3 // base scale clamp (1 = patch 0.81 world units across)
@@ -170,26 +174,12 @@ const showError = (kind, raw, text) => {
   errorText.textContent = ERRORS[kind] || text || ERRORS.other
   errorScreen.classList.remove('hidden')
 }
-const errorKind = e => {
-  const m = String(e && (e.message || e)) + ' ' + String(e && e.cause && (e.cause.message || e.cause))
-  if (/phone or tablet|compatib|unsupported|not supported|browser/i.test(m)) return 'unsupported'
-  if (/NotAllowed|denied|DENY_CAMERA/i.test(m)) return 'denied'
-  if (/orientation|motion/i.test(m)) return 'motion'
-  if (/NotFound|NO_CAMERA/i.test(m)) return 'nocamera'
-  return 'other'
-}
-
 // One loader (loader.js) for the engine and the models: Start goes live when both are in, and a status pill stays up
 // after the tap until the first tracked frame. The SDK's errors (download, licence, camera) come to showError too.
 const SDK_KIND = {'camera-denied': 'denied', 'no-camera': 'nocamera', 'motion-denied': 'motion', assets: 'scene'}
-const L = DemoLoader({start: startBtn, onError: (reason, text, raw) => showError(SDK_KIND[reason] || reason, raw, text)})
+const L = createLoader({start: startBtn, onError: (reason, text, raw) => showError(SDK_KIND[reason] || reason, raw, text)})
 const models = L.task('models', 2)
 const modelsLoaded = loadModels(f => models.progress(f)).then(() => models.done(), e => models.fail(e))
-if (!DEBUG) L.track('engine', window.trakxrReady.then(t => t.slam()), 3, 'engine')
-
-// Licence: the SDK (TrakXR.init in world-place.html) attaches the tracker Wasm to its session token and sets
-// window.SLAM once the tracking Wasm is loaded.
-
 let foxAngle = 0
 const animate = dt => {
   if (mixer && anchor.visible) {
@@ -213,21 +203,21 @@ const animate = dt => {
 }
 
 // ---------- tracking state and placement ----------
-const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0) // the engine's floor is y = 0
+const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0) // the session's floor is y = 0
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), hitPoint = new THREE.Vector3()
-const SETTLE_S = 1.5 // tracking must be NORMAL this long before the ring shows
-let camera = null, placed = false, running = false, lastHit = '-', ringHit = null
-let tracking = DEBUG ? 'NORMAL' : '-', normalSince = DEBUG ? 0 : null, lostSince = 0, everNormal = DEBUG, gestureHintUntil = 0
+const SETTLE_S = 1.5 // the state must be 'tracking' this long before the ring shows
+let session = null, camera = null, placed = false, running = false, lastHit = '-', ringHit = null
+let tracking = DEBUG ? 'tracking' : '-', trackingSince = DEBUG ? 0 : null, lostSince = 0, everTracked = DEBUG, gestureHintUntil = 0
 let sessionStart = 0, modelsReadyAt = 0 // recording clocks: session start and when the diorama models finished loading
 
-const setTracking = status => {
-  if (status === tracking) return
-  tracking = status
-  if (REC) REC.event('tracking', status)
-  if (status === 'NORMAL') { normalSince = performance.now() / 1000; everNormal = true } else { normalSince = null; lostSince = performance.now() / 1000 }
+const setTracking = state => { // 'initializing', 'tracking', 'limited' or 'lost'
+  if (state === tracking) return
+  tracking = state
+  if (REC) REC.event('tracking', state)
+  if (state === 'tracking') { trackingSince = performance.now() / 1000; everTracked = true } else { trackingSince = null; lostSince = performance.now() / 1000 }
 }
-const settled = () => normalSince !== null && performance.now() / 1000 - normalSince >= SETTLE_S
-const lost = () => everNormal && tracking !== 'NORMAL' && performance.now() / 1000 - lostSince > 0.7 // ignore short blips
+const settled = () => trackingSince !== null && performance.now() / 1000 - trackingSince >= SETTLE_S
+const lost = () => everTracked && tracking !== 'tracking' && performance.now() / 1000 - lostSince > 0.7 // ignore short blips
 
 const floorHit = (nx, ny) => { // normalized 0..1 screen coordinates
   ndc.set(nx * 2 - 1, -(ny * 2) + 1)
@@ -236,11 +226,10 @@ const floorHit = (nx, ny) => { // normalized 0..1 screen coordinates
   return p && p.distanceTo(ray.ray.origin) < 12 ? p : null
 }
 
-// What the finger is on: the engine's hit test (the real floor, table, bed or other flat surface its map shows, else
-// its ground plane y = 0, same as floorHit). The type only goes to the log. The debug path has no engine: y = 0.
+// What the finger is on: the session's hit test (the real floor, table, bed or other flat surface its map shows, else
+// its ground plane y = 0, same as floorHit). The type only goes to the log. The debug path has no session: y = 0.
 const hitAt = (nx, ny) => {
-  const xr = !DEBUG && window.SLAM && SLAM.XrController
-  const hit = xr && xr.hitTest ? xr.hitTest(nx, ny) : null
+  const hit = session ? session.hitTest(nx, ny) : null
   if (!hit) {
     const p = floorHit(nx, ny)
     return p && {p: p.clone(), type: 'ground'}
@@ -377,6 +366,7 @@ const unplace = () => {
 
 // Small read-only hook so headless checks can see where the scene actually landed.
 window.__worldPlace = {
+  get session() { return session },
   get placed() { return placed },
   get anchorPos() { return anchor.position.toArray() },
   get reticleVisible() { return reticle.visible },
@@ -389,55 +379,48 @@ const addContent = scene => {
   scene.add(sun, reticle, anchor)
 }
 
-// ---------- engine path (same calls as demo-world.js) ----------
-const sceneModule = () => {
+// ---------- tracking: one world session, made while the page loads and started by the Start tap ----------
+const loadSession = async () => {
+  const [{createWorldSession}, {attachThree}] = await Promise.all([
+    import('@wavelaps/trakxr-sdk/world'),
+    import('@wavelaps/trakxr-sdk/three'),
+  ]).catch(e => { throw Object.assign(new Error('the SDK did not download: ' + e.message), {code: 'network'}) })
+  session = await createWorldSession({
+    apiKey: API_KEY,
+    canvas: cam,
+    lockScreen: 'This demo has been switched off',
+    cameraStart: {origin: {x: 0, y: 2, z: 0}}, // 2 units above the floor: sets the size of everything
+  })
+  const view = attachThree(session, {THREE}) // moves its camera with the phone and draws its scene over the camera picture
+  camera = view.camera
+  addContent(view.scene)
+
   let last = 0
-  return {
-    name: 'diorama',
-    onStart: () => {
-      const xr = SLAM.Threejs.xrScene()
-      camera = xr.camera
-      addContent(xr.scene)
-      camera.position.set(0, 2, 0)
-      SLAM.XrController.updateCameraProjectionMatrix({origin: camera.position, facing: camera.quaternion})
-      if (REC) REC.start({engine: 'SLAM ' + (SLAM.version ? SLAM.version() : '?')})
-      sessionStart = performance.now()
-    },
-    onCameraStatusChange: ({status, reason}) => {
-      devLog('camera ' + status + (reason ? ' ' + reason : ''))
-      if (status !== 'failed') return
-      showError(reason === 'DENY_CAMERA' ? 'denied' : reason === 'NO_CAMERA' ? 'nocamera' : 'camera', reason)
-    },
-    onException: e => showError(errorKind(e), e),
-    onUpdate: ({processCpuResult}) => {
-      const r = processCpuResult && processCpuResult.reality
-      if (r && r.trackingStatus) setTracking(r.trackingStatus)
-      if (REC) REC.frame(tracking, camera)
-      const now = performance.now() / 1000, dt = last ? Math.min(0.1, now - last) : 0
-      last = now
-      animate(dt)
-      updateUi()
-    },
-  }
+  session.on('tracking', ({state}) => setTracking(state))
+  session.on('frame', () => { // after attachThree's own listener: the camera is already in its new place
+    if (REC) REC.frame(tracking, camera)
+    const now = performance.now() / 1000, dt = last ? Math.min(0.1, now - last) : 0
+    last = now
+    animate(dt)
+    updateUi()
+  })
 }
+if (!DEBUG) L.track('engine', loadSession(), 3, 'engine')
 
-const startEngine = async () => {
+// Inside the tap, with nothing awaited before start(): the camera and motion prompts need it.
+const startSession = () => {
   if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return showError('unsupported')
-  if (!window.SLAM) return void window.addEventListener('slamloaded', startEngine, {once: true})
-  try {
-    // Nothing awaited before run (the loader made sure the engine is in): the camera is asked for inside the tap.
-    SLAM.addCameraPipelineModules([
-      SLAM.FullWindowCanvas.pipelineModule(),
-      SLAM.GlTextureRenderer.pipelineModule(),
-      SLAM.Threejs.pipelineModule(),
-      SLAM.XrController.pipelineModule(),
-      sceneModule(),
-    ])
-    SLAM.run({canvas: cam})
-  } catch (e) { showError(errorKind(e), e) }
+  sessionStart = performance.now()
+  session.start().then(() => {
+    if (!REC) return
+    sessionStart = performance.now()
+    REC.start({engine: '@wavelaps/trakxr-sdk/world'}) // with the camera open: the prompt can take longer than the recorder waits
+  }, e => { // most failures were shown already, by the SDK's error event (loader.js)
+    if (!failed) showError(SDK_KIND[e.code] || e.code, e, L.text(e.code))
+  })
 }
 
-// ---------- debug path: no engine, fixed camera pose over a plain floor ----------
+// ---------- debug path: no session, fixed camera pose over a plain floor ----------
 const runDebug = () => {
   const renderer = new THREE.WebGLRenderer({canvas: cam, antialias: true})
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
@@ -471,19 +454,19 @@ const go = () => {
   setTimeout(() => startScreen.classList.add('hidden'), 400)
   if (DEBUG) return runDebug()
   L.started()
-  startEngine()
+  startSession()
 }
 retryBtn.onclick = () => {
   // Camera trouble: run again in this tap. Anything that failed to load: a fresh page.
-  if (!['denied', 'camera', 'motion', 'other'].includes(failed) || !window.SLAM) return location.reload()
+  if (!['denied', 'camera', 'motion', 'other'].includes(failed) || !session) return location.reload()
   failed = null
   errorScreen.classList.add('hidden')
-  try { SLAM.stop(); SLAM.clearCameraPipelineModules() } catch (e) { console.warn('[world-place] stop', e) }
+  session.stop()
   L.reset(); L.started()
-  startEngine()
+  startSession()
 }
 resetBtn.onclick = () => {
-  if (!DEBUG) SLAM.XrController.recenter()
+  if (session) session.reset()
   if (REC) REC.event('reset')
   unplace()
 }

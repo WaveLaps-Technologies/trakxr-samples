@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- Copyright 2026 Wavelaps. All rights reserved. Proprietary and confidential: use only with a valid TrakXR licence key. No copying, reverse-engineering, or use to build or benchmark a competing product. See LICENSE. -->
-<html lang="en">
+<html lang="en" data-page="world-place">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
@@ -50,11 +50,8 @@
   #hud{position:fixed;left:8px;top:calc(8px + env(safe-area-inset-top));z-index:30;padding:4px 8px;border-radius:6px;
        font:11px/1.4 ui-monospace,Menlo,monospace;color:#cfc;background:rgba(0,0,0,.45);white-space:pre;pointer-events:none}
 </style>
-<script type="importmap">{"imports": {"three": "./lib/three-global.js"}}</script>
+<script type="importmap">{"imports": {"three": "./lib/three-global.js", "@wavelaps/trakxr-sdk/world": "/node_modules/@wavelaps/trakxr-sdk/dist/world.js", "@wavelaps/trakxr-sdk/three": "/node_modules/@wavelaps/trakxr-sdk/dist/three.js"}}</script>
 <script src="./vendor/three.min.js"></script>
-<script src="./loader.js"></script>
-<!-- The engine, the other way: one script tag, the same SDK as a global (window.TrakXR). Its Wasm comes from the licence server with this key. -->
-<script src="./node_modules/@wavelaps/trakxr-sdk/dist/trakxr.global.js"></script>
 <script src="./fixed-lens.js"></script>
 </head>
 <body>
@@ -82,12 +79,7 @@
 </div>
 
 <div id="hud" class="hidden"></div>
-<script>
-// The engine: the npm package @wavelaps/trakxr-sdk loaded as a global by the script tag above; its Wasm comes from
-// the licence server with this key. window.TrakXR is set before this runs (the tag above is synchronous).
-window.trakxrReady = TrakXR.init({apiKey: 'YOUR_API_KEY', product: 'world',
-  lockScreen: 'This demo has been switched off'})
-</script>
+<!-- Tracking: the npm package @wavelaps/trakxr-sdk (all of its JavaScript); its Wasm comes from the licence server with the key in world-place.js. -->
 <script type="module" src="./world-place.js"></script>
 </body>
 </html>

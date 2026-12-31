@@ -1,0 +1,89 @@
+<!doctype html>
+<!-- Copyright 2026 Wavelaps. All rights reserved. Proprietary and confidential: use only with a valid TrakXR licence key. No copying, reverse-engineering, or use to build or benchmark a competing product. See LICENSE. -->
+<html data-page="face-expressions">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Face Expressions</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="./face.css">
+<script type="importmap">{"imports": {"@wavelaps/trakxr-sdk/face": "/node_modules/@wavelaps/trakxr-sdk/dist/face.js"}}</script>
+<script src="../vendor/three.min.js"></script>
+</head>
+<body>
+<div id="box"><video id="vid" playsinline muted></video><canvas id="gl"></canvas></div>
+<div id="hud"></div>
+<div id="status" style="display:none"></div>
+<div id="intro" class="screen">
+  <h1>Face Expressions</h1>
+  <p>Smile, open your mouth, blink and raise your eyebrows</p>
+  <button id="start">Start</button>
+</div>
+<div id="error" class="screen">
+  <p id="error-text"></p>
+  <button id="retry">Retry</button>
+</div>
+<div id="bars"></div>
+<script type="module">
+// Expressions: expressions: true gives 52 scores (0..1) per face in result.blendshapes[i].categories, by
+// categoryName (MediaPipe's names). Left/Right are your own left and right (on the mirrored view, your left is on the
+// left of the screen). Here: smile turns the cheeks pink, an open mouth blows a bubble, closed eyes hide the eye stars,
+// raised eyebrows lift a pair of "!" marks. Scores arrive a few seconds after the face (the expressions model loads
+// in the background): until then everything stays at rest.
+import {createFaceSession, faceMesh} from '@wavelaps/trakxr-sdk/face'
+import {startFace, makeFaceSurface, score} from './face-common.js'
+
+const API_KEY = 'YOUR_API_KEY'
+const SHOW = ['jawOpen', 'mouthSmileLeft', 'mouthSmileRight', 'eyeBlinkLeft', 'eyeBlinkRight', 'browInnerUp', 'cheekPuff', 'mouthPucker']
+const bars = document.getElementById('bars')
+bars.innerHTML = SHOW.map(n => `<div><span>${n}</span><i id="b-${n}" style="width:0"></i></div>`).join('')
+const state = window.faceSample.expr = {scores: {}, gotScores: false}
+
+const disc = (r, color, opacity = 1) => new THREE.Mesh(new THREE.CircleGeometry(r, 32),
+  new THREE.MeshBasicMaterial({color, transparent: true, opacity, depthTest: false}))
+function star(color) {
+  const s = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5, r = i % 2 ? 0.4 : 1; s[i ? 'lineTo' : 'moveTo'](Math.sin(a) * r, -Math.cos(a) * r) }
+  return new THREE.Mesh(new THREE.ShapeGeometry(s), new THREE.MeshBasicMaterial({color, depthTest: false}))
+}
+let fx
+startFace({createFaceSession, apiKey: API_KEY, faceOptions: {maxFaces: 1, expressions: true},
+  setup(view) {
+    const cheeks = makeFaceSurface(faceMesh, new THREE.MeshBasicMaterial({map: cheekTexture(), transparent: true, opacity: 0, depthTest: false}))
+    fx = {cheeks, bubble: disc(1, 0x9fdcff, 0.65), eyes: [star(0xffe14d), star(0xffe14d)], brows: [mark(), mark()]}
+    view.flat.scene.add(cheeks, fx.bubble, ...fx.eyes, ...fx.brows)
+  },
+  onFrame(r, view) {
+    const pts = r.landmarks[0]
+    const s = n => score(r, 0, n)
+    if (r.blendshapes[0]) state.gotScores = true
+    for (const n of SHOW) { state.scores[n] = s(n); document.getElementById('b-' + n).style.width = Math.round(s(n) * 90) + 'px' }
+    fx.cheeks.update(pts); fx.cheeks.material.opacity = Math.max(s('mouthSmileLeft'), s('mouthSmileRight'))
+    const all = [fx.bubble, ...fx.eyes, ...fx.brows]
+    if (!pts) { all.forEach(o => o.visible = false); return }
+    const a = view.video.videoWidth / view.video.videoHeight   // flat x and y have different units: keep shapes round
+    const place = (o, k, size, dy = 0) => { o.position.set(k.x, k.y + dy, 5); o.scale.set(size / a, size, 1); o.visible = size > 0.002 }
+    const mid = (i, j) => ({x: (pts[i].x + pts[j].x) / 2, y: (pts[i].y + pts[j].y) / 2})
+    const faceH = Math.abs(pts[152].y - pts[10].y)   // chin to forehead top, to size things with the face
+    place(fx.bubble, mid(13, 14), faceH * 0.18 * Math.max(0, (s('jawOpen') - 0.15) / 0.85), faceH * 0.05)
+    place(fx.eyes[0], pts[473], faceH * 0.06 * (1 - s('eyeBlinkLeft')))    // your left eye (iris centre)
+    place(fx.eyes[1], pts[468], faceH * 0.06 * (1 - s('eyeBlinkRight')))   // your right eye
+    const lift = faceH * 0.12 * s('browInnerUp')
+    place(fx.brows[0], pts[334], s('browInnerUp') > 0.2 ? faceH * 0.07 : 0, -faceH * 0.08 - lift)
+    place(fx.brows[1], pts[105], s('browInnerUp') > 0.2 ? faceH * 0.07 : 0, -faceH * 0.08 - lift)
+  },
+})
+function cheekTexture() {
+  const {uvs} = faceMesh, S = 512, c = document.createElement('canvas'); c.width = c.height = S
+  const g = c.getContext('2d')
+  for (const k of [205, 425]) { const x = uvs[2 * k] * S, y = (1 - uvs[2 * k + 1]) * S, r = g.createRadialGradient(x, y, 0, x, y, 60)
+    r.addColorStop(0, 'rgba(255,70,130,0.9)'); r.addColorStop(1, 'rgba(255,70,130,0)'); g.fillStyle = r; g.fillRect(0, 0, S, S) }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t
+}
+function mark() {   // "!" (a bar and a dot), drawn upright on the flat scene (y down)
+  const g = new THREE.Group(), m = new THREE.MeshBasicMaterial({color: 0xff5a36, depthTest: false})
+  const bar = new THREE.Mesh(new THREE.PlaneGeometry(0.35, 1.2), m); bar.position.y = -0.3
+  const dot = new THREE.Mesh(new THREE.CircleGeometry(0.22, 16), m); dot.position.y = 0.6
+  g.add(bar, dot); return g
+}
+</script>
+</body>
+</html>

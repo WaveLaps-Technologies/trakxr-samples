@@ -1,0 +1,96 @@
+<!doctype html>
+<!-- Copyright 2026 Wavelaps. All rights reserved. Proprietary and confidential: use only with a valid TrakXR licence key. No copying, reverse-engineering, or use to build or benchmark a competing product. See LICENSE. -->
+<html data-page="face-glasses">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Face Glasses</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="./face.css">
+<script type="importmap">{"imports": {"@wavelaps/trakxr-sdk/face": "/node_modules/@wavelaps/trakxr-sdk/dist/face.js"}}</script>
+<script src="../vendor/three.min.js"></script>
+</head>
+<body>
+<div id="box"><video id="vid" playsinline muted></video><canvas id="gl"></canvas></div>
+<div id="hud"></div>
+<div id="status" style="display:none"></div>
+<div id="intro" class="screen">
+  <h1>Face Glasses</h1>
+  <p>Look at the camera: try on 3D glasses</p>
+  <button id="start">Start</button>
+</div>
+<div id="error" class="screen">
+  <p id="error-text"></p>
+  <button id="retry">Retry</button>
+</div>
+<script type="module">
+// 3D on the head: headPose: true gives a 4x4 matrix per face (result.headMatrices[i],
+// column-major, cm). Put it on a Group (makeHeadGroup) and model its children in the canonical face's cm
+// (assets/canonical-face.obj: +x your left, +y up, +z out of the face). The pose camera is a 63 degree vertical
+// perspective camera with the video's aspect (face-common.js). Two occluders (the canonical face and a head ellipsoid,
+// depth only) hide the parts of the glasses that are behind your head when you turn.
+// ?anchors=1 also shows the named anchor points of assets/face-landmarks.json; ?occluder=0 turns the occluders off.
+import {createFaceSession, faceMesh} from '@wavelaps/trakxr-sdk/face'
+import {startFace, makeHeadGroup, loadLandmarkKit, makeOccluders, params} from './face-common.js'
+
+const API_KEY = 'YOUR_API_KEY'
+let heads = [], kit
+function glasses() {
+  // in cm: eye centres at x +-3.2, y 2.6 (assets/face-landmarks.json regions leftEye/rightEye), lenses 2 cm in front
+  const g = new THREE.Group()
+  const frame = new THREE.MeshStandardMaterial({color: 0x1a1a1a, roughness: 0.35, metalness: 0.3})
+  const lens = new THREE.MeshStandardMaterial({color: 0x3a5a8a, transparent: true, opacity: 0.35, roughness: 0.1})
+  for (const x of [3.2, -3.2]) {
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(2.1, 0.22, 12, 40), frame); rim.position.set(x, 2.6, 6.2); rim.scale.y = 0.8
+    const glass = new THREE.Mesh(new THREE.CircleGeometry(2.0, 32), lens); glass.position.set(x, 2.6, 6.15); glass.scale.y = 0.8
+    const s = Math.sign(x)   // temple: from the outer rim back along the side of the head to the ear
+    const temple = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.35, 10.5), frame); temple.position.set(s * 7.9, 2.9, 1.2)
+    const hinge = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.35, 0.5), frame); hinge.position.set(s * 6.6, 2.9, 6.2)
+    g.add(rim, glass, temple, hinge)
+  }
+  const bridge = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.18, 8, 20, Math.PI), frame); bridge.position.set(0, 2.9, 6.4)
+  g.add(bridge)
+  return g
+}
+startFace({createFaceSession, apiKey: API_KEY, faceOptions: {maxFaces: 2, headPose: true},
+  async setup(view) {
+    kit = await loadLandmarkKit()
+    for (let i = 0; i < 2; i++) {
+      const h = makeHeadGroup()
+      if (params.get('occluder') !== '0') { const occ = await makeOccluders(faceMesh, kit); occ.forEach(o => { o.name = 'occluder' }); h.add(...occ) }
+      h.add(glasses())
+      if (params.get('anchors') === '1') for (const [name, a] of Object.entries(kit.anchors)) {
+        if (!a.cm) continue   // iris points have no canonical position
+        const dot = new THREE.Mesh(new THREE.SphereGeometry(0.35, 12, 8), new THREE.MeshBasicMaterial({color: 0x00e0ff}))
+        dot.position.fromArray(a.cm); dot.name = name; h.add(dot)
+      }
+      view.pose.scene.add(h); heads.push(h)
+    }
+    // test helper (with ?debug=1): drawn pixels of a card hidden inside the head, with the occluders on, then off
+    window.faceSample.occluderCheck = () => {
+      const gl = view.renderer.getContext(), w = gl.drawingBufferWidth, hh = gl.drawingBufferHeight, px = new Uint8Array(w * hh * 4)
+      const count = () => { view.render(); gl.readPixels(0, 0, w, hh, gl.RGBA, gl.UNSIGNED_BYTE, px); let n = 0; for (let i = 3; i < px.length; i += 4) if (px[i]) n++; return n }
+      const occ = []; heads.forEach(h => h.traverse(o => { if (o.name === 'occluder') occ.push(o) }))
+      // a 10 x 10 cm card inside the head (behind the face): the occluders should hide almost all of it
+      const card = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), new THREE.MeshBasicMaterial({color: 0xff00ff}))
+      card.position.set(0, 0, -2); heads[0].add(card); heads[0].traverse(o => { if (!o.name.startsWith('occ') && o !== card && o.isMesh) o.userData.v = o.visible, o.visible = false })
+      const on = count(); occ.forEach(o => { o.visible = false }); const off = count(); occ.forEach(o => { o.visible = true })
+      heads[0].remove(card); heads[0].traverse(o => { if ('v' in o.userData) o.visible = o.userData.v, delete o.userData.v })
+      return {on, off, occluders: occ.length}
+    }
+    // test helper: how far (in video pixels) an anchor put on the head by the matrix lands from its tracked landmark,
+    // and the face width (landmarks 234 to 454) in the same pixels
+    window.faceSample.anchorError = name => {
+      const r = view.session.current(), m = r.headMatrices[0], pts = r.landmarks[0]
+      const a = kit.anchors[name]; if (!m || !pts || !a || !a.cm) return null
+      const p = new THREE.Vector3().fromArray(a.cm).applyMatrix4(new THREE.Matrix4().fromArray(m)).project(view.pose.camera)
+      const w = view.video.videoWidth, hgt = view.video.videoHeight
+      const px = Math.hypot(((p.x + 1) / 2 - pts[a.index].x) * w, ((1 - p.y) / 2 - pts[a.index].y) * hgt)
+      const faceWidth = Math.hypot((pts[454].x - pts[234].x) * w, (pts[454].y - pts[234].y) * hgt)
+      return {px, faceWidth}
+    }
+  },
+  onFrame(result) { heads.forEach((h, i) => h.update(result.headMatrices[i])) },
+})
+</script>
+</body>
+</html>
